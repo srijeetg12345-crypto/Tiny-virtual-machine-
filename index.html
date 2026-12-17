@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tiny Virtual Machine — Web Simulator</title>
+<style>
+:root{--bg:#0b1020;--panel:#121a2b;--panel2:#182338;--text:#e8eef8;--muted:#9aabc4;--accent:#67e8f9;--green:#86efac;--red:#fda4af;--border:#2b3a52}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#080d18,#101a2b);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:24px 18px 18px;border-bottom:1px solid var(--border);background:#0d1422}
+header h1{margin:0;font-size:clamp(24px,4vw,34px)}header p{margin:6px 0 0;color:var(--muted)}
+main{max-width:1200px;margin:22px auto;padding:0 16px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);gap:16px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;min-width:0}
+h2{font-size:18px;margin:0 0 12px}textarea{width:100%;min-height:320px;background:#080e19;color:#d7e7ff;border:1px solid var(--border);border-radius:10px;padding:14px;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical;tab-size:2}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button,select{border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--text);padding:9px 13px;font-weight:600;cursor:pointer}button.primary{background:#0e7490;border-color:#0891b2}button:hover{filter:brightness(1.15)}.hint{color:var(--muted);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.stat{background:var(--panel2);padding:10px;border-radius:9px}.stat small{display:block;color:var(--muted)}.stat strong{font-size:19px}
+table{width:100%;border-collapse:collapse;font-family:ui-monospace,monospace;font-size:13px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border)}th{color:var(--muted)}.memory{max-height:220px;overflow:auto}.output{min-height:70px;background:#080e19;border-radius:9px;padding:12px;white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;color:var(--green)}.status{color:var(--muted);margin:8px 0}.error{color:var(--red)}.bottom{max-width:1200px;margin:0 auto;padding:0 16px 28px}.instruction-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}.instruction{background:var(--panel2);border-radius:9px;padding:10px}.instruction code{color:var(--accent);font-weight:bold}.instruction span{display:block;color:var(--muted);font-size:13px}
+@media(max-width:800px){main{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}textarea{min-height:280px}}
+</style>
+</head>
+<body>
+<header><h1>⚙ Tiny Virtual Machine</h1><p>A browser-based educational simulator for executing simple assembly-like instructions.</p></header>
+<main>
+<section class="panel">
+<h2>Program Editor</h2>
+<textarea id="program" spellcheck="false">; Add two numbers, store result, and print it
+LOAD R1, 7
+LOAD R2, 5
+ADD R3, R1, R2
+STORE 0, R3
+PRINT R3
+HALT</textarea>
+<div class="controls">
+<button class="primary" id="runBtn">▶ Run</button><button id="stepBtn">Step</button><button id="resetBtn">Reset</button>
+<select id="example"><option value="">Load example…</option><option value="math">Arithmetic</option><option value="sum">Loop: sum 1 to 5</option><option value="branch">Conditional branch</option></select>
+</div>
+<p class="hint">One instruction per line. Labels are supported (write <code>label:</code> on a line). Registers are R0–R7; R0 is writable.</p>
+<div class="status" id="status">Ready. Press Run or Step to execute.</div>
+<h2>Program Output</h2><div class="output" id="output">Output will appear here.</div>
+</section>
+<section class="panel">
+<h2>Machine State</h2>
+<div class="stats"><div class="stat"><small>Program Counter</small><strong id="pc">0</strong></div><div class="stat"><small>Instructions</small><strong id="count">0</strong></div><div class="stat"><small>State</small><strong id="state">Ready</strong></div><div class="stat"><small>Flags</small><strong id="flags">Z: 1</strong></div></div>
+<h2>Registers</h2><table><thead><tr><th>Register</th><th>Value</th></tr></thead><tbody id="registers"></tbody></table>
+<h2 style="margin-top:18px">Memory (first 16 cells)</h2><div class="memory"><table><thead><tr><th>Address</th><th>Value</th></tr></thead><tbody id="memory"></tbody></table></div>
+</section>
+</main>
+<section class="bottom panel">
+<h2>Instruction Reference</h2>
+<div class="instruction-grid">
+<div class="instruction"><code>LOAD R1, 10</code><span>Load an immediate number into a register.</span></div>
+<div class="instruction"><code>MOV R2, R1</code><span>Copy one register to another.</span></div>
+<div class="instruction"><code>ADD R3, R1, R2</code><span>R3 = R1 + R2. Also SUB, MUL, DIV.</span></div>
+<div class="instruction"><code>STORE 0, R3</code><span>Write a register value to memory address.</span></div>
+<div class="instruction"><code>PRINT R3</code><span>Append a register value to output.</span></div>
+<div class="instruction"><code>JMP loop</code><span>Jump to a label or instruction index.</span></div>
+<div class="instruction"><code>IFZ R1, done</code><span>Jump if register is zero. IFNZ jumps if nonzero.</span></div>
+<div class="instruction"><code>HALT</code><span>Stop execution.</span></div>
+</div>
+<p class="hint">Additional instructions: <code>LOADM R1, 0</code> loads from memory; <code>INC R1</code>, <code>DEC R1</code>, and <code>CMP R1, R2</code> update the zero flag.</p>
+</section>
+<script>
+const examples={
+math:`; Arithmetic operations\nLOAD R1, 20\nLOAD R2, 4\nADD R3, R1, R2\nSUB R4, R1, R2\nMUL R5, R1, R2\nDIV R6, R1, R2\nPRINT R3\nPRINT R4\nPRINT R5\nPRINT R6\nHALT`,
+sum:`; Sum numbers 1 through 5\nLOAD R1, 1     ; counter\nLOAD R2, 0     ; sum\nLOAD R3, 6     ; stop when counter reaches 6\nloop:\nADD R2, R2, R1\nINC R1\nCMP R1, R3\nIFNZ R7, loop\nPRINT R2\nHALT`,
+branch:`; If value is zero, print 100; otherwise print 1\nLOAD R1, 0\nIFZ R1, zero_case\nLOAD R2, 1\nPRINT R2\nJMP finish\nzero_case:\nLOAD R2, 100\nPRINT R2\nfinish:\nHALT`
+};
+let regs,mem,pc,steps,output,halted,zero,programLines,labelMap,parsed,interval;
+const $=id=>document.getElementById(id);
+function reset(){regs=Array(8).fill(0);mem=Array(16).fill(0);pc=0;steps=0;output=[];halted=false;zero=true;parseProgram();render();$('status').textContent='Ready. Press Run or Step to execute.'}
+function parseProgram(){
+ labelMap={};parsed=[];const raw=$('program').value.split(/\r?\n/);
+ raw.forEach((line)=>{let s=line.split(';')[0].trim();if(!s)return;let label=s.match(/^([A-Za-z_]\w*):$/);if(label){labelMap[label[1].toUpperCase()]=parsed.length;return;}parsed.push(s.replace(/,/g,' ').split(/\s+/));});
+}
+function val(token){if(/^R[0-7]$/i.test(token))return regs[Number(token.slice(1))];let n=Number(token);if(!Number.isFinite(n))throw Error('Invalid value: '+token);return n}
+function reg(token){if(!/^R[0-7]$/i.test(token))throw Error('Expected register R0–R7, got '+token);return Number(token.slice(1))}
+function target(token){if(labelMap[token.toUpperCase()]!==undefined)return labelMap[token.toUpperCase()];let n=Number(token);if(Number.isInteger(n)&&n>=0&&n<parsed.length)return n;throw Error('Unknown jump target: '+token)}
+function execute(){
+ if(halted)return false;if(pc<0||pc>=parsed.length){halted=true;return false}
+ const ins=parsed[pc],op=ins[0].toUpperCase(),a=ins[1],b=ins[2],c=ins[3];let next=pc+1;
+ try{
+ switch(op){
+ case'LOAD':regs[reg(a)]=val(b);zero=regs[reg(a)]===0;break;
+ case'LOADM':regs[reg(a)]=mem[val(b)];zero=regs[reg(a)]===0;break;
+ case'MOV':regs[reg(a)]=val(b);zero=regs[reg(a)]===0;break;
+ case'ADD':regs[reg(a)]=val(b)+val(c);zero=regs[reg(a)]===0;break;
+ case'SUB':regs[reg(a)]=val(b)-val(c);zero=regs[reg(a)]===0;break;
+ case'MUL':regs[reg(a)]=val(b)*val(c);zero=regs[reg(a)]===0;break;
+ case'DIV':if(val(c)===0)throw Error('Division by zero');regs[reg(a)]=Math.trunc(val(b)/val(c));zero=regs[reg(a)]===0;break;
+ case'STORE':{let addr=val(a);if(!Number.isInteger(addr)||addr<0||addr>=mem.length)throw Error('Memory address must be 0–15');mem[addr]=val(b);break}
+ case'PRINT':output.push(String(val(a)));break;
+ case'INC':regs[reg(a)]++;zero=regs[reg(a)]===0;break;
+ case'DEC':regs[reg(a)]--;zero=regs[reg(a)]===0;break;
+ case'CMP':zero=val(a)===val(b);regs[7]=zero?0:1;break;
+ case'JMP':next=target(a);break;
+ case'IFZ':if(val(a)===0)next=target(b);break;
+ case'IFNZ':if(val(a)!==0)next=target(b);break;
+ case'HALT':halted=true;break;
+ default:throw Error('Unknown instruction: '+op);
+ }
+ pc=next;steps++;if(steps>10000)throw Error('Safety stop: exceeded 10,000 instructions. Check for an infinite loop.');
+ render();return !halted;
+ }catch(e){halted=true;$('status').innerHTML='<span class="error">Error at instruction '+(pc+1)+': '+e.message+'</span>';render();return false}
+}
+function render(){
+ $('pc').textContent=pc;$('count').textContent=steps;$('state').textContent=halted?'Halted':'Running';$('flags').textContent='Z: '+(zero?1:0);
+ $('registers').innerHTML=regs.map((v,i)=>`<tr><td>R${i}</td><td>${v}</td></tr>`).join('');
+ $('memory').innerHTML=mem.map((v,i)=>`<tr><td>${i}</td><td>${v}</td></tr>`).join('');
+ $('output').textContent=output.length?output.join('\n'):'Output will appear here.';
+ if(halted&&$('status').textContent.startsWith('Ready'))$('status').textContent='Program halted.';
+}
+$('runBtn').onclick=()=>{if(interval)clearInterval(interval);if(steps===0&&pc===0)reset();$('status').textContent='Executing…';while(!halted&&steps<10000){if(!execute())break;}if(halted&&$('status').textContent==='Executing…')$('status').textContent='Execution finished.'};
+$('stepBtn').onclick=()=>{if(steps===0&&pc===0)reset();$('status').textContent='Stepped one instruction.';execute();if(halted)$('status').textContent='Program halted.'};
+$('resetBtn').onclick=reset;
+$('example').onchange=e=>{if(examples[e.target.value])$('program').value=examples[e.target.value];reset();e.target.value=''};
+reset();
+</script>
+</body>
+</html>
